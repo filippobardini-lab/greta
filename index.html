@@ -346,12 +346,13 @@ body{font-size:15px;letter-spacing:-.1px}
 .shbar h2{font-size:16px}.lnk{font-size:16px}
 .rsum{font-size:18px}
 .addday{width:auto;height:34px;margin-top:10px;padding:0 14px;font-size:13px;font-weight:500;border-radius:17px;border:1px dashed #D1D1D6}.addday span{font-size:15px}
+#penBtn{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.rec{max-width:calc(100vw - 40px);white-space:normal;text-align:left}
 </style>
 </head>
 <body>
 <main class="app" id="view" aria-live="polite"></main>
 
-<nav class="dock" aria-label="Azioni"><button class="dk" id="placesBtn" aria-label="I miei posti" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>I miei posti</button><button class="pen" id="penBtn" aria-label="Aggiungi"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="dk" id="monthBtn" aria-label="Calendario del mese"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Mese</button></nav>
+<nav class="dock" aria-label="Azioni"><button class="dk" id="placesBtn" aria-label="I miei posti" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>I miei posti</button><button class="pen" id="penBtn" aria-label="Aggiungi: tieni premuto per parlare, tocca per scrivere"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="dk" id="monthBtn" aria-label="Calendario del mese"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Mese</button></nav>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shT">
 <div class="panel" id="panel"></div>
@@ -575,7 +576,7 @@ function openSheet(prefillDay,edit){
   $('#panel').innerHTML=`<div class="grab"></div><div class="shbar"><button class="lnk" id="cancel">Annulla</button><h2 id="shT">${edit?'Modifica':'Nuovo impegno'}</h2><button class="lnk r" id="saveNew">Salva</button></div>
   <label class="f" for="q">Cosa devi fare</label>
   <div class="row" style="align-items:center;gap:10px;min-height:0"><input type="text" id="q" placeholder="Scrivi o detta, es. cena con Luca" enterkeyhint="done" autocomplete="off" style="min-height:56px;font-size:18px"></div>
-  <p class="hint">Per dettare usa il microfono della tastiera.</p>
+  <p class="hint">Tieni premuto il microfono in basso per parlare. <button class="lnk" id="impOpen" style="font-size:13px;padding:0">Incolla da Claude</button></p>
   <label class="f">Quando</label>
   <div class="wheels" id="wheels"><div class="band" aria-hidden="true"></div>${wheelHtml('wD',days.map(dayLabel),'Giorno')}${wheelHtml('wH',[...Array(24)].map((_,h)=>pad(h)),'Ore')}<div class="colon" aria-hidden="true">:</div>${wheelHtml('wM',[...Array(12)].map((_,m)=>pad(m*5)),'Minuti')}</div>
   <button class="allday" id="allday" aria-pressed="false">Senza orario</button>${extrasHtml(edit)}
@@ -786,6 +787,73 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   if(b.dataset.moff){mOff+=+b.dataset.moff;mSel='';render();return}
   if(b.dataset.mday){const s=b.dataset.mday;mSel=s;render();const sec=document.getElementById('md-'+s);if(sec)sec.scrollIntoView({behavior:'smooth',block:'center'});else toast('Niente in programma il '+fromYmd(s).getDate()+' · tocca la penna per aggiungere');return}
 },true);
+/* ---------- microfono: tieni premuto e parla ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let vr=null,vText='',vHold=false,vT0=0,vSkipClick=false,vFailed=false;
+function vStart(){
+  if(!SR||vFailed)return false;
+  try{vr=new SR();vr.lang='it-IT';vr.interimResults=true;vr.continuous=true;vText='';
+    vr.onresult=e=>{let t='';for(let k=0;k<e.results.length;k++)t+=e.results[k][0].transcript;vText=t.trim();const r=$('#recT');if(r)r.textContent=vText||'Sto ascoltando…'};
+    vr.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){vFailed=true;toast('Microfono non disponibile: usa quello della tastiera')}};
+    vr.onend=()=>{const r=$('#rec');r.classList.remove('on');if(!vHold&&vText)vDone(vText)};
+    vr.start();$('#rec').innerHTML='<span class="rd"></span><span id="recT">Sto ascoltando…</span>';$('#rec').classList.add('on');return true}catch(e){vFailed=true;return false}
+}
+function vKind(t){
+  const low=t.toLowerCase(),p=parseLocal(t),hasWhen=!!(p.date||p.time);
+  if(/^(ricordami|ricordarmi|promemoria|devo ricordarmi|segna(mi)? (di|che)|non dimenticare)\b/.test(low)&&!hasWhen)return 'memo';
+  if(/\b(ristorante|ristoranti|trattoria|osteria|pizzeria|locale|bar|enoteca|sushi|bistrot|posto)\b/.test(low)&&(/\b(da provare|provato|provata|segna|salva|aggiungi|consigliat)/.test(low)||!hasWhen))return 'place';
+  return 'event';
+}
+function vPlace(t){
+  let n=t.replace(/\b(aggiungi|salva|segnami|segna|metti)\b/gi,' ').replace(/\b(nei|tra i|ai|in)?\s*(miei posti)\b/gi,' ').replace(/(da provare|l'ho provat[oa]|ho provato|ci sono stat[oa]|provat[oa]|che mi hanno consigliato|consigliat[oa] da \w+|consigliat[oa])/gi,' ').replace(/\s+/g,' ').trim();
+  let city='';const cm=n.match(/\s(?:a|ad|in)\s+([A-Za-zÀ-ü'][\wàèéìòù']+(?:\s+[A-ZÀ-Ü][\wàèéìòù']+)?)\s*$/);if(cm){city=cm[1];n=n.slice(0,cm.index)}
+  n=n.replace(/^(il|lo|la|un|una|l')\s*/i,'').replace(/^(ristorante|locale)\s+/i,'').trim();
+  const C=x=>x?x[0].toUpperCase()+x.slice(1):x;return {n:C(n),city:C(city)};
+}
+function vDone(t){
+  searchOpen=false;monthOpen=false;t=t.trim();const C=x=>x?x[0].toUpperCase()+x.slice(1):x;
+  const k=vKind(t);
+  if(k==='memo'){const m=t.replace(/^(ricordami di|ricordami che|ricordami|ricordarmi di|promemoria:?|devo ricordarmi di|devo ricordarmi|segnami di|segna di|segna che|non dimenticare di|non dimenticare)\s*/i,'');if(addMemo(C(m))){if(page!=='home')setPage('home');else render();celebrate();toast('Promemoria: '+C(m))}return}
+  if(k==='place'){const tried=/\b(provato|provata|ci sono stato|ci sono stata)\b/i.test(t);
+    const pp=vPlace(t);const n=pp.n,city=pp.city;
+    if(page!=='posti')setPage('posti');placeTab=tried?'provati':'provare';openPlace(null,tried);$('#pN').value=C(n);if(city)$('#pC2').value=C(city);toast('Controlla e tocca Salva');return}
+  if(page==='posti')setPage('home');
+  openSheet(page==='mese'&&mSel?mSel:(sel||''));const q=$('#q');q.value=C(t);q.dispatchEvent(new Event('input',{bubbles:true}));
+  toast('Controlla giorno e ora, poi Salva');
+}
+const pb=document.getElementById('penBtn');
+pb.addEventListener('pointerdown',e=>{if(!SR||vFailed)return;e.preventDefault();vHold=true;vT0=Date.now();vText='';vStart()});
+const vUp=()=>{if(!vHold)return;vHold=false;vSkipClick=true;setTimeout(()=>vSkipClick=false,600);
+  const short=Date.now()-vT0<450;
+  if(vr){try{short?vr.abort():vr.stop()}catch(e){}}
+  if(short){$('#rec').classList.remove('on');searchOpen=false;monthOpen=false;if(page==='posti')openPlace();else openSheet(page==='mese'&&mSel?mSel:(sel||''))}
+  else if(vText){/* onend calls vDone */}};
+pb.addEventListener('pointerup',vUp);pb.addEventListener('pointercancel',vUp);pb.addEventListener('pointerleave',vUp);
+pb.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('click',e=>{if(vSkipClick&&e.target.closest('#penBtn')){e.stopImmediatePropagation();e.preventDefault()}},true);
+/* ---------- incolla impegni preparati da Claude ---------- */
+function openImport(){
+  $('#panel').innerHTML=`<div class="grab"></div><div class="shbar"><button class="lnk" id="cancel">Annulla</button><h2 id="shT">Incolla da Claude</h2><button class="lnk r" id="impGo">Aggiungi</button></div>
+  <p class="hint" style="margin-top:4px">Incolla qui il testo che ti ha preparato Claude (righe che iniziano con GRETA).</p>
+  <textarea id="impT" rows="8" placeholder="GRETA | 2026-12-14 | 20:30 | Cena con Luca" style="font:15px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);margin-top:8px"></textarea>
+  <button class="btn" id="impGo2" style="width:100%;margin-top:14px;height:52px">Aggiungi a Greta</button>`;
+  $('#sheet').classList.add('open');
+}
+function doImport(){
+  const lines=($('#impT').value||'').split(/\n/).map(x=>x.trim()).filter(x=>/^GRETA\s*\|/i.test(x));let n=0;
+  for(const ln of lines){const f=ln.split('|').map(x=>x.trim()).slice(1);
+    if(/^promemoria$/i.test(f[0])){if(f[1]&&addMemo(f[1]))n++;continue}
+    if(/^posto$/i.test(f[0])){if(f[1]){items.push({id:uidGen(),kind:'place',title:f[1],city:f[2]||'',via:f[3]||'',tried:false,date:'',time:'',note:'',created:Date.now()});n++}continue}
+    const [date,time,title,rep,alr]=f;if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!title)continue;
+    const R={'ogni giorno':'day','ogni settimana':'week','ogni mese':'month','ogni anno':'year'};
+    const isB=/^compleanno/i.test(title);
+    items.push({id:uidGen(),kind:isB?'birthday':'event',title,date,time:/^\d{1,2}:\d{2}$/.test(time||'')?time.padStart(5,'0'):'',note:'',rep:isB?'year':(R[(rep||'').toLowerCase()]||''),alert:alr==='no'?'':(+alr||60),created:Date.now()});n++}
+  if(!n){toast('Non ho trovato righe GRETA da aggiungere');return}
+  save();closeSheet();render();celebrate();toast(n===1?'Aggiunto 1 elemento':'Aggiunti '+n+' elementi');
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='impOpen'){openImport();return}
+  if(b.id==='impGo'||b.id==='impGo2'){doImport();return}});
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,a');if(!b)return;
