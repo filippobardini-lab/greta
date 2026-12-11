@@ -810,23 +810,31 @@ function vPlace(t){
   n=n.replace(/^(il|lo|la|un|una|l')\s*/i,'').replace(/^(ristorante|locale)\s+/i,'').trim();
   const C=x=>x?x[0].toUpperCase()+x.slice(1):x;return {n:C(n),city:C(city)};
 }
+function vSaved(it,msg){items.push(it);save();lastSaved=it.id;justAdded=it.id;render();celebrate();
+  const u=$('#undo');u.querySelector('span').textContent=msg;u.classList.add('on');clearTimeout(u.h);u.h=setTimeout(()=>u.classList.remove('on'),5000)}
 function vDone(t){
-  searchOpen=false;monthOpen=false;t=t.trim();const C=x=>x?x[0].toUpperCase()+x.slice(1):x;
+  searchOpen=false;monthOpen=false;closeSheet();t=t.trim();if(!t)return;const C=x=>x?x[0].toUpperCase()+x.slice(1):x;
   const k=vKind(t);
-  if(k==='memo'){const m=t.replace(/^(ricordami di|ricordami che|ricordami|ricordarmi di|promemoria:?|devo ricordarmi di|devo ricordarmi|segnami di|segna di|segna che|non dimenticare di|non dimenticare)\s*/i,'');if(addMemo(C(m))){if(page!=='home')setPage('home');else render();celebrate();toast('Promemoria: '+C(m))}return}
-  if(k==='place'){const tried=/\b(provato|provata|ci sono stato|ci sono stata)\b/i.test(t);
-    const pp=vPlace(t);const n=pp.n,city=pp.city;
-    if(page!=='posti')setPage('posti');placeTab=tried?'provati':'provare';openPlace(null,tried);$('#pN').value=C(n);if(city)$('#pC2').value=C(city);toast('Controlla e tocca Salva');return}
-  if(page==='posti')setPage('home');
-  openSheet(page==='mese'&&mSel?mSel:(sel||''));const q=$('#q');q.value=C(t);q.dispatchEvent(new Event('input',{bubbles:true}));
-  toast('Controlla giorno e ora, poi Salva');
+  if(k==='memo'){const m=C(t.replace(/^(ricordami di|ricordami che|ricordami|ricordarmi di|promemoria:?|devo ricordarmi di|devo ricordarmi|segnami di|segna di|segna che|non dimenticare di|non dimenticare)\s*/i,''));
+    const it={id:uidGen(),kind:'memo',title:m,date:'',time:'',note:'',done:false,created:Date.now()};if(page!=='home'){page='home';$('#placesBtn').classList.remove('on');$('#monthBtn').classList.remove('on')}vSaved(it,'Promemoria: '+m);return}
+  if(k==='place'){const tried=/\b(provato|provata|ci sono stato|ci sono stata)\b/i.test(t);const pp=vPlace(t);
+    const it={id:uidGen(),kind:'place',title:pp.n||C(t),city:pp.city,via:'',tried,voto:0,rev:'',date:'',time:'',note:'',created:Date.now()};
+    vSaved(it,'In I miei posti: '+it.title+(it.city?' · '+it.city:'')+(tried?' (provato)':' (da provare)'));return}
+  let rep='';const rm=t.match(/\bogni\s+(giorno|settimana|mese|anno|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)(?=\s|$|[,.])/i);
+  if(rm){const w=rm[1].toLowerCase();rep=w==='giorno'?'day':w==='mese'?'month':w==='anno'?'year':'week';t=t.replace(rm[0],/settimana|giorno|mese|anno/.test(w)?'':w).replace(/\s+/g,' ').trim()}
+  const p=parseLocal(t);const kind=p.kind==='birthday'||p.kind==='ticket'?p.kind:'event';
+  const date=p.date||(page==='mese'&&mSel?mSel:(sel||ymd(today())));
+  const it={id:uidGen(),kind,title:C((p.date||p.time)?p.title:t),date,time:kind==='birthday'?'':(p.time||''),note:'',rep:kind==='birthday'?'year':rep,alert:p.time?60:'',created:Date.now()};
+  if(page==='posti'){page='home';$('#placesBtn').classList.remove('on')}
+  if(page==='home')sel=kind==='birthday'?nextBday(date):date;
+  vSaved(it,'Salvato: '+it.title+' · '+nice(kind==='birthday'?nextBday(date):date).toLowerCase()+(it.time?' alle '+it.time:'')+(rep?' · '+REPS[rep]:''));
 }
 const pb=document.getElementById('penBtn');
 pb.addEventListener('pointerdown',e=>{if(!SR||vFailed)return;e.preventDefault();vHold=true;vT0=Date.now();vText='';vStart()});
 const vUp=()=>{if(!vHold)return;vHold=false;vSkipClick=true;setTimeout(()=>vSkipClick=false,600);
   const short=Date.now()-vT0<450;
   if(vr){try{short?vr.abort():vr.stop()}catch(e){}}
-  if(short){$('#rec').classList.remove('on');searchOpen=false;monthOpen=false;if(page==='posti')openPlace();else openSheet(page==='mese'&&mSel?mSel:(sel||''))}
+  if(short){$('#rec').classList.remove('on');toast('Tieni premuto il microfono e parla')}
   else if(vText){/* onend calls vDone */}};
 pb.addEventListener('pointerup',vUp);pb.addEventListener('pointercancel',vUp);pb.addEventListener('pointerleave',vUp);
 pb.addEventListener('contextmenu',e=>e.preventDefault());
